@@ -1,6 +1,6 @@
 # Little Wins: GitHub Actions practice project
 
-A tiny browser-based task list and a real CI/CD pipeline. It uses Node.js built-ins, so there are no runtime or development dependencies to install.
+A tiny browser-based task list for learning GitHub Actions and the GitHub CLI. The workflow file is intentionally empty so you can build it yourself. The project uses Node.js built-ins, so there are no runtime or development dependencies to install.
 
 ## Run it locally
 
@@ -15,35 +15,49 @@ python3 -m http.server 8000 --directory dist
 
 Open <http://localhost:8000>. Add, complete, filter, and delete tasks; your list is saved in browser storage.
 
-## What the workflow teaches
+## Learn to design a workflow from a project
 
-Open [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) and follow a run in the **Actions** tab:
+Don't start by copying a workflow. First answer: **what should happen, on which code, and what should it produce?** A CI workflow validates a change; a CD workflow publishes a validated result. Add one small piece, push it, and inspect the Actions run before moving on.
 
-- **Events:** `push`, `pull_request`, and `workflow_dispatch` decide when the workflow starts.
-- **Jobs and runners:** `test-and-build` and `deploy` run on GitHub-hosted Ubuntu machines.
-- **Steps and actions:** `checkout`, `setup-node`, and Pages actions are reusable actions; `npm test` and `npm run build` are shell commands.
-- **Matrix:** tests and builds run on Node 20 and 22 in parallel.
-- **Artifacts:** the build output from Node 20 is uploaded as a Pages artifact and passed to deployment.
-- **Dependencies and conditions:** `needs` waits for successful CI; `if` prevents pull requests and non-`main` branches from deploying.
-- **Permissions and environment:** permissions are limited by job; deployment uses the `github-pages` environment.
-- **Concurrency:** a newer run for the same ref can cancel an older run.
+### The project-inspection routine (reusable for other repositories)
+
+1. **Identify the stack.** Look for manifests and lockfiles (`package.json`, `pyproject.toml`, `go.mod`, etc.), runtime/tool version files, and project documentation.
+2. **Find the real verification commands.** Read package scripts and test/build configuration. Run the same commands locally. Don't guess commands from the language alone.
+3. **Find the deployable output.** Is it a container image, executable, package, or static directory? Find its build command and output path.
+4. **Choose events.** Usually run checks on pull requests and pushes to the main branch. Add manual or scheduled triggers only when they solve a real need.
+5. **Draw the dependency graph.** Checks must pass before publishing. Separate jobs only when they need different permissions, environments, runners, or clear independent work.
+6. **List each job's steps.** A typical job checks out code, installs the runtime, installs dependencies, runs checks, and builds. Deployment consumes the build output.
+7. **Choose permissions and secrets.** Start with minimum permissions. Add a secret only when a specific command needs it; never print it.
+8. **Run, inspect, and refine.** Read failed step logs, fix the cause, and repeat. Add matrices, caching, artifacts, concurrency, and environments when you understand the simpler pipeline.
+
+For this repository, the evidence you should discover is:
+
+| Question | Where to look | Finding |
+| --- | --- | --- |
+| What runtime is needed? | `package.json` → `engines` | Node.js 20 or newer |
+| How are dependencies installed? | `package-lock.json` | `npm ci` |
+| How are tests run? | `package.json` → `scripts` | `npm test` |
+| How is the site built? | `package.json` → `scripts` | `npm run build` |
+| What directory is published? | `scripts/build.js` | `dist/` |
+| What should deployment target? | The project goal | GitHub Pages |
+
+### Hands-on lessons
+
+Edit [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml) yourself. It is intentionally blank. Finish each lesson and inspect the workflow before continuing.
+
+1. **Make a workflow start.** Add a readable workflow name and triggers for pushes to `main`, pull requests, and manual runs. Push a small change and find the run in the Actions tab. Learn `name`, `on`, and event filters.
+2. **Create your first job.** Add one job with a descriptive ID and `runs-on: ubuntu-latest`. Add a step using `actions/checkout` so the runner gets your files. Learn `jobs`, `runs-on`, `steps`, and `uses`.
+3. **Install the right runtime.** Add a step using `actions/setup-node`, select a Node version supported by `package.json`, and enable npm caching. Learn `with` inputs and why the lockfile matters.
+4. **Make CI useful.** Add separate steps for `npm ci`, `npm test`, and `npm run build`. Run `npm test` locally first. Deliberately break a test once, observe the failed step, then fix it. Learn `run` and fail-fast step behavior.
+5. **Test more than one runtime.** Convert the Node version to a matrix (for example 20 and 22). Read the run summary and compare the parallel jobs. Learn `strategy.matrix`; only add versions your project supports.
+6. **Add deployment last.** Confirm Pages is configured for **GitHub Actions** in repository Settings. Add a build artifact step for `dist/`, then a deployment job that waits for CI with `needs`. Give only that deployment job the Pages and OIDC permissions it needs. Restrict deployment to pushes to `main`, not pull requests. Learn artifacts, `needs`, job-level `if`, `environment`, and permissions.
+7. **Make it reliable.** Add concurrency to avoid overlapping deployments. Review action versions, job logs, and permissions. Optionally require the CI check in branch protection before merging.
+
+At every stage, ask yourself: **What starts this? Where does it run? What files does it need? Which command does the work? What proves success?** That reasoning transfers to other languages and hosting providers.
 
 ### Enable GitHub Pages
 
-After you push the repository to GitHub, open **Settings → Pages** and set the build/deployment source to **GitHub Actions**. The first successful push to `main` will deploy the site. No deploy token or secret is required for this Pages setup.
-
-## Guided practice
-
-Try these one at a time, then inspect the run in **Actions**:
-
-1. Change the test command or add a test in `test/tasks.test.js`; push and see CI pass or fail.
-2. Create a feature branch, change the page title, push the branch, and open a pull request. Confirm CI runs but deployment does not.
-3. Add a job that runs only for pull requests, then use `needs` to make another job wait for it.
-4. Add a `workflow_dispatch` input and use it in a step. Run it from the Actions tab or with `gh workflow run`.
-5. Add a non-secret repository variable in **Settings → Secrets and variables → Actions → Variables** and read it with `${{ vars.NAME }}`.
-6. Add a secret there and reference it as `${{ secrets.NAME }}`. Never print secrets in logs; use secrets only in the step that needs them.
-7. Experiment with a `schedule` trigger, a job artifact, or a release workflow. Check the Actions documentation before using third-party actions, and pin actions to full commit SHAs for stronger supply-chain security.
-8. Protect `main` with a ruleset or branch protection rule and require the pull-request status check before merging.
+After you push the repository to GitHub, open **Settings → Pages** and set the build/deployment source to **GitHub Actions**. Deployment will work after you complete lesson 6. This Pages setup does not require a deploy token or secret.
 
 ## GitHub CLI (`gh`) practice
 
